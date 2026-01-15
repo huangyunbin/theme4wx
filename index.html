@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>微信样式提取器</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f5f5;
+        }
+
+        .header {
+            background: #fff;
+            padding: 12px 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .header h1 {
+            font-size: 18px;
+            color: #2e7d32;
+            margin: 0;
+            font-weight: 600;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .style-selector {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .style-selector label {
+            font-size: 13px;
+            color: #666;
+            font-weight: 600;
+        }
+
+        .style-selector select {
+            padding: 4px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .style-selector select:hover {
+            border-color: #999;
+        }
+
+        .style-info {
+            font-size: 11px;
+            color: #999;
+            white-space: nowrap;
+        }
+
+        .extract-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding-top: 12px;
+            border-top: 1px solid #eee;
+        }
+
+        .extract-bar label {
+            font-size: 14px;
+            color: #333;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .extract-bar input {
+            flex: 1;
+            padding: 6px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .extract-bar input:focus {
+            border-color: #2e7d32;
+        }
+
+        .extract-btn {
+            padding: 6px 16px;
+            background: #2e7d32;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .extract-btn:hover {
+            background: #1b5e20;
+        }
+
+        .extract-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .extract-status {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .extract-status.error {
+            color: #d32f2f;
+        }
+
+        .extract-status.success {
+            color: #2e7d32;
+        }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 120px);
+            padding: 20px;
+            gap: 20px;
+        }
+
+        .panel {
+            flex: 1;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            padding: 15px 20px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .copy-btn {
+            padding: 8px 20px;
+            background: #d32f2f;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .copy-btn:hover {
+            background: #b71c1c;
+        }
+
+        .copy-btn:active {
+            background: #c62828;
+        }
+
+        .panel-content {
+            flex: 1;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        #markdown-input {
+            width: 100%;
+            height: 100%;
+            border: none;
+            outline: none;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: none;
+        }
+
+        #preview {
+            background: #fff;
+            overflow: auto;
+            height: 100%;
+        }
+
+        .toast {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 15px 30px;
+            border-radius: 4px;
+            font-size: 14px;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .toast.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <!-- 百度统计 -->
+    <script>
+    var _hmt = _hmt || [];
+    (function() {
+        var hm = document.createElement("script");
+        hm.src = "https://hm.baidu.com/hm.js?608c370e43d528737bbe551ccc105553";
+        var s = document.getElementsByTagName("script")[0];
+        s.parentNode.insertBefore(hm, s);
+    })();
+    </script>
+    <div class="header">
+        <div class="header-top">
+            <h1>微信样式提取器</h1>
+            <div class="header-right">
+                <div class="style-selector">
+                    <label for="theme-select">选择样式：</label>
+                    <select id="theme-select" onchange="changeTheme()">
+                        <option value="red">红色主题</option>
+                        <option value="simple">简洁主题</option>
+                        <option value="classic-elegant">经典优雅主题</option>
+                                                                    </select>
+                </div>
+                <div class="style-info" id="style-info">正文 17px · 行高 1.9 · 段距 20px | H2 24px · H3 20px</div>
+            </div>
+        </div>
+        <div class="extract-bar">
+            <label>邀请码：</label>
+            <input type="text" id="member-code" placeholder="输入邀请码" style="max-width: 150px; text-transform: uppercase;">
+            <a href="#" id="buy-link" style="font-size: 12px; color: #2e7d32; margin-right: 80px;">没有？去购买</a>
+            <label>公众号文章链接：</label>
+            <input type="text" id="url-input" placeholder="粘贴微信公众号文章链接..." style="max-width: 400px;">
+            <button class="extract-btn" id="extract-btn" onclick="extractTheme()">提取样式</button>
+            <span class="extract-status" id="extract-status"></span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">Markdown 输入</div>
+            </div>
+            <div class="panel-content">
+                <textarea id="markdown-input" placeholder="在这里输入 Markdown 内容..."></textarea>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">预览</div>
+                <button class="copy-btn" onclick="copyToClipboard()">复制内容</button>
+            </div>
+            <div class="panel-content">
+                <div id="preview"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        const PROXY_URL = 'https://autumn-fog-2945.huangyunbin900.workers.dev';
+
+        // 购买链接（替换为你的公众号付费文章链接）
+        const BUY_URL = 'https://mp.weixin.qq.com/s/xxxxxx';
+
+        // 有效会员码的哈希值
+        const VALID_HASHES = [
+            '9cb24e2ca988e8ab67b97b47b3f25739b5ca1bddc4d60cca23e9542439f783a3',
+            '68cc8088953b08c2e59122f399758290a439d6141445c617f1a768004960a728',
+            '16751d836c7df358f804a49dfb7ab4bbbf0e2803601863d74007ee1a3f2d8d63',
+            '9ef8b32b48e0a4ff019549a3f6212060f85ab04c276ce5e2e578bf60d495bc29',
+            '1c00c7171b513314626d2c5e666a346167994049d6a00db811c74557b991179b',
+            'a0a4ac833cecce34cc436688968dd03c7ec0c26b571421ab3b7e386c415f5d41',
+            '5999bd993fc1172f9874fa69fb5f73508ea275a3ad96ea1ff95510459d9e872c',
+            '39b960f8354fa62dee681f24aec412191fe4f1d1d41d0bc7f843e27102461bf0',
+            '45b2f0fded61e6e1c067c1aaa9b696202342847a77de1314f4c926f8c4383b64',
+            '69ded24843bacc4cd2dd87b104ef13f52628c2e12233b02e9d785237dbbee51d',
+        ];
+
+        // SHA-256 哈希函数
+        async function sha256(message) {
+            const msgBuffer = new TextEncoder().encode(message);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        // 校验会员码
+        async function validateCode(code) {
+            if (!code) return false;
+            const hash = await sha256(code.trim().toUpperCase());
+            return VALID_HASHES.includes(hash);
+        }
+
+        // 当前选择的主题
+        let currentTheme = 'red';
+
+        // 默认示例内容
+        const defaultMarkdown = `大家好，欢迎阅读今天的文章。这是一段开头的引言文字，用来引导读者进入主题。
+
+微信公众号文章通常会在开头用几段文字介绍背景或引起读者兴趣，而不是直接就是标题。这样的排版更符合阅读习惯。
+
+## 这是一个二级标题
+
+这是一段普通文字。微信公众号的文字通常行高较大，阅读体验更好。这里展示了基本的段落样式。
+
+### 这是一个三级标题
+
+你可以在这里添加更多内容：
+
+- **无序列表加粗开头**：这是第一项的详细内容说明
+- **另一个加粗标题**：这是第二项的详细内容
+- 普通列表项目三
+- **测试粗体**：确保在微信编辑器中不会错乱
+
+这是一段包含**强调文本**的段落。强调的文字会有特殊的样式。你也可以使用*斜体文本*来表达不同的语气。
+
+## 图片示例
+
+下面是一张示例图片，展示了图片的样式效果：
+
+![示例图片](https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&h=500&fit=crop)
+
+图片会自动居中，带有圆角边框和淡淡的阴影效果。
+
+### 代码示例
+
+如果你需要展示代码，可以使用行内代码 \`console.log('Hello')\` 或者代码块：
+
+\`\`\`javascript
+function greet(name) {
+  console.log(\`Hello, \${name}!\`);
+  return true;
+}
+
+greet('World');
+\`\`\`
+
+代码会有专门的样式，方便阅读。
+
+## 引用文本
+
+有时候你需要引用别人的话：
+
+> 这是一段引用文本。引用会有特殊的样式，左侧有边框，背景是浅色，非常适合用来突出重要的观点或者引用权威的说法。
+
+引用结束后，继续你的正文内容。
+
+### 功能特点
+
+有序列表示例：
+
+1. **自动转换**：Markdown 为微信公众号样式
+2. **丰富支持**：支持标题、段落、列表、图片等元素
+3. 一键复制，直接粘贴到微信编辑器
+4. **代码高亮**：支持代码高亮和引用样式
+5. **粗体测试**：检查列表中粗体是否正常显示
+
+### 链接示例
+
+你还可以添加链接，比如 [点击访问示例网站](https://example.com)，链接会有特殊样式。
+
+现在就试试编辑左侧的内容吧！`;
+
+        // 纯净默认样式（提取不到时的 fallback）
+        const defaultStyles = {
+            paragraph: 'margin: 1em 0;font-size: 16px;line-height: 1.6;color: #333;',
+            h1: 'font-size: 28px;font-weight: 700;color: #333;line-height: 1.3;margin: 1em 0 0.5em;',
+            h2: 'font-size: 24px;font-weight: 700;color: #333;line-height: 1.4;margin: 1em 0 0.5em;',
+            h3: 'font-size: 20px;font-weight: 700;color: #333;line-height: 1.4;margin: 1em 0 0.5em;',
+            image: 'max-width: 100%;height: auto;display: block;margin: 20px auto;',
+            ul: 'margin: 1em 0;padding-left: 28px;list-style-type: disc;',
+            ol: 'margin: 1em 0;padding-left: 28px;',
+            li: 'margin: 8px 0;line-height: 1.6;color: #333;',
+            strong: '',
+            em: 'font-style: italic;',
+            code: 'background: #f5f5f5;color: #333;padding: 2px 6px;border-radius: 3px;font-family: "Monaco", "Menlo", monospace;font-size: 0.9em;',
+            pre: 'background: #f5f5f5;padding: 16px;border-radius: 4px;overflow-x: auto;margin: 1em 0;',
+            preCode: 'font-family: "Monaco", "Menlo", monospace;font-size: 14px;line-height: 1.6;color: #333;',
+            link: 'color: #1a73e8;text-decoration: underline;',
+            blockquote: 'margin: 1em 0;padding: 12px 16px;background: #f5f5f5;border-left: 3px solid #ccc;color: #666;',
+            table: 'width: 100%;border-collapse: collapse;margin: 1em 0;font-size: 16px;',
+            th: 'background: #f5f5f5;font-weight: 600;padding: 12px 15px;border: 1px solid #ddd;text-align: left;color: #333;',
+            td: 'padding: 12px 15px;border: 1px solid #ddd;color: #333;',
+            container: 'background-color: #fff;padding: 8px 12px;max-width: 700px;margin: 0 auto;box-sizing: border-box;word-wrap: break-word;'
+        };
+
+        // 样式主题配置
+        const styleThemes = {
+            red: {
+                name: '红色主题',
+                paragraph: 'margin: 20px 0 !important;line-height: 1.9 !important;color: #1a1a1a !important;font-size: 17px;',
+                h1: 'font-size: 28px;font-weight: 700;color: #1a1a1a !important;line-height: 1.3 !important;margin: 40px 0 30px;text-align: center;',
+                h2: 'font-size: 24px;font-weight: 600;color: #fff !important;line-height: 1.4 !important;margin: 40px 0 24px;padding: 16px 24px;background-color: #d32f2f !important;border-radius: 4px;',
+                h3: 'font-size: 20px;font-weight: 600;color: #d32f2f !important;line-height: 1.5 !important;margin: 35px 0 20px;padding-left: 16px;border-left: 4px solid #d32f2f;',
+                image: 'max-height: 600px !important;height: auto;display: block;margin: 32px auto;border-radius: 6px;border: 2px solid #d32f2f;box-shadow: 0 4px 12px rgba(211, 47, 47, 0.12);max-width: 100%;',
+                ul: 'margin: 24px 0;padding-left: 28px;list-style-type: disc;',
+                ol: 'margin: 24px 0;padding-left: 28px;',
+                li: 'margin: 12px 0;line-height: 1.8 !important;color: #1a1a1a !important;',
+                strong: '',
+                em: 'font-style: italic;color: #d32f2f !important;',
+                code: 'background: rgba(211, 47, 47, 0.08);color: #d32f2f;padding: 2px 6px;border-radius: 3px;font-family: "Monaco", "Menlo", monospace;font-size: 0.9em;',
+                pre: 'background: #f5f5f5;padding: 16px;border-radius: 4px;overflow-x: auto;margin: 20px 0;',
+                preCode: 'font-family: "Monaco", "Menlo", monospace;font-size: 14px;line-height: 1.6;color: #333;',
+                link: 'color: #d32f2f;text-decoration: none;border-bottom: 1px solid #d32f2f;',
+                blockquote: 'margin: 16px 0;padding: 16px 20px;background: #f5f5f5;border-left: 4px solid #d32f2f;color: #666;word-break: break-all;',
+                table: 'width: 100%;border-collapse: collapse;margin: 20px 0;font-size: 16px;',
+                th: 'background: rgba(211, 47, 47, 0.1);font-weight: 600;padding: 12px 15px;border: 1px solid rgba(211, 47, 47, 0.3);text-align: left;color: #1a1a1a;',
+                td: 'padding: 12px 15px;border: 1px solid rgba(211, 47, 47, 0.2);color: #1a1a1a;',
+                container: 'background-color: #fff !important;padding: 8px 12px;max-width: 700px;margin: 0 auto;box-sizing: border-box;word-wrap: break-word;'
+            },
+            simple: {
+                name: '简洁主题',
+                paragraph: 'margin: 1.5em 8px;padding: 0 4px;font-size: 16px;line-height: 1.75em;letter-spacing: 0.05em;min-height: 1em;word-wrap: break-word;text-align: justify;color: #333;',
+                h1: 'font-size: 26px;font-weight: 700;color: #1a1a1a;line-height: 1.3;margin: 40px 8px 30px;text-align: center;',
+                h2: 'font-size: 22px;font-weight: 700;color: #1a1a1a;line-height: 1.4;margin: 35px 8px 20px;padding-bottom: 8px;border-bottom: 2px solid #e0e0e0;',
+                h3: 'font-size: 18px;font-weight: 700;color: #333;line-height: 1.4;margin: 30px 8px 15px;',
+                image: 'max-width: 100%;height: auto;display: block;margin: 24px auto;border-radius: 4px;',
+                ul: 'margin: 1.5em 8px;padding-left: 28px;list-style-type: disc;',
+                ol: 'margin: 1.5em 8px;padding-left: 28px;',
+                li: 'margin: 8px 0;line-height: 1.75em;color: #333;',
+                strong: '',
+                em: 'font-style: italic;',
+                code: 'background: rgba(0, 0, 0, 0.05);color: #333;padding: 2px 6px;border-radius: 3px;font-family: "Monaco", "Menlo", monospace;font-size: 0.9em;',
+                pre: 'background: #282c34;padding: 16px;border-radius: 8px;overflow-x: auto;margin: 1.5em 8px;',
+                preCode: 'font-family: "Monaco", "Menlo", monospace;font-size: 14px;line-height: 1.6;color: #abb2bf;',
+                link: 'color: #1a73e8;text-decoration: underline;',
+                blockquote: 'margin: 1.5em 8px;padding: 12px 16px;background: #ecfdf5;border-left: 3px solid #07b45a;color: #047857;border-radius: 4px;word-break: break-all;',
+                table: 'width: 100%;border-collapse: collapse;margin: 1.5em 8px;font-size: 16px;',
+                th: 'background: #f5f5f5;font-weight: 600;padding: 12px 15px;border: 1px solid #e0e0e0;text-align: left;color: #1a1a1a;',
+                td: 'padding: 12px 15px;border: 1px solid #e0e0e0;color: #333;',
+                container: 'background-color: #fff;padding: 8px 12px;max-width: 700px;margin: 0 auto;box-sizing: border-box;word-wrap: break-word;'
+            },
+            'classic-elegant': {
+                name: '经典优雅主题',
+                paragraph: 'margin: 0;font-size: 16px;padding-top: 8px;padding-bottom: 8px;line-height: 1.625;color: #000;text-align: justify;',
+                h1: 'font-size: 24px;font-weight: bold;color: #000;line-height: 1.4;margin: 30px 0 20px;text-align: center;',
+                h2: 'font-size: 22px;font-weight: bold;color: #000;line-height: 1.4;margin: 30px 0 15px;',
+                h3: 'font-size: 20px;font-weight: bold;color: #000;line-height: 1.4;margin: 30px 0 15px;',
+                image: 'max-width: 100%;height: auto;display: block;margin: 20px auto;border-radius: 4px;',
+                ul: 'margin: 8px 0;padding-left: 25px;list-style-type: disc;',
+                ol: 'margin: 8px 0;padding-left: 25px;',
+                li: 'margin: 4px 0;line-height: 1.6;color: #000;',
+                strong: '',
+                em: 'font-style: italic;',
+                code: 'font-size: 14px;font-family: "Operator Mono", Consolas, Monaco, Menlo, monospace;padding: 2px 4px;border-radius: 4px;margin: 0 2px;color: #1e6bb8;background-color: rgba(27, 31, 35, 0.05);',
+                pre: 'background: #f6f8fa;padding: 16px;border-radius: 6px;overflow-x: auto;margin: 16px 0;',
+                preCode: 'font-family: "Operator Mono", Consolas, Monaco, Menlo, monospace;font-size: 14px;line-height: 1.6;color: #24292e;',
+                link: 'color: #1e6bb8;text-decoration: underline;',
+                blockquote: 'margin: 20px 0;font-size: 0.9em;border-left: 3px solid rgba(0, 0, 0, 0.4);background: rgba(0, 0, 0, 0.05);color: #6a737d;padding: 10px 10px 10px 20px;word-break: break-all;',
+                table: 'width: 100%;border-collapse: collapse;margin: 20px 0;font-size: 16px;',
+                th: 'background: #f6f8fa;font-weight: bold;padding: 10px 12px;border: 1px solid #ddd;text-align: left;color: #000;',
+                td: 'padding: 10px 12px;border: 1px solid #ddd;color: #000;',
+                container: 'background-color: #fff;padding: 8px 12px;max-width: 700px;margin: 0 auto;box-sizing: border-box;word-wrap: break-word;'
+            }
+        };
+
+        // 样式信息文本
+        const styleInfoText = {
+            red: '正文 17px · 行高 1.9 · 段距 20px | H2 24px · H3 20px',
+            simple: '正文 16px · 行高 1.75 · 段距 24px | H2 22px · H3 18px',
+            'classic-elegant': '正文 16px · 行高 1.625 · 段距 16px | H2 22px · H3 20px'
+        };
+
+        const input = document.getElementById('markdown-input');
+        const preview = document.getElementById('preview');
+        const themeSelect = document.getElementById('theme-select');
+        const styleInfo = document.getElementById('style-info');
+        const urlInput = document.getElementById('url-input');
+        const extractBtn = document.getElementById('extract-btn');
+        const extractStatus = document.getElementById('extract-status');
+        const memberCodeInput = document.getElementById('member-code');
+        const buyLink = document.getElementById('buy-link');
+
+        // 购买链接点击
+        buyLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            window.open(BUY_URL, '_blank');
+        });
+
+        // 会员码变化时保存到 localStorage
+        memberCodeInput.addEventListener('input', () => {
+            const code = memberCodeInput.value.trim().toUpperCase();
+            if (code) {
+                localStorage.setItem('theme_extractor_code', code);
+            }
+        });
+
+        // ==================== 提取主题功能 ====================
+
+        // 提取主题
+        async function extractTheme() {
+            const url = urlInput.value.trim();
+            const code = memberCodeInput.value.trim();
+
+            // 校验会员码
+            if (!code) {
+                setExtractStatus('请输入邀请码', 'error');
+                return;
+            }
+
+            if (!await validateCode(code)) {
+                setExtractStatus('邀请码无效，请检查或购买', 'error');
+                return;
+            }
+
+            if (!url) {
+                setExtractStatus('请输入微信文章链接', 'error');
+                return;
+            }
+            if (!url.includes('mp.weixin.qq.com')) {
+                setExtractStatus('请输入有效的微信公众号文章链接', 'error');
+                return;
+            }
+
+            extractBtn.disabled = true;
+            setExtractStatus('正在获取文章...');
+
+            try {
+                // 通过代理获取文章
+                const proxyUrl = `${PROXY_URL}?url=${encodeURIComponent(url)}`;
+                const response = await fetch(proxyUrl);
+                if (!response.ok) throw new Error('获取文章失败');
+
+                const html = await response.text();
+                setExtractStatus('正在解析样式...');
+
+                // 解析 HTML
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+
+                // 找到正文区域
+                const content = doc.getElementById('js_content');
+                if (!content) throw new Error('无法找到文章正文');
+
+                // 提取样式并创建新主题
+                const newTheme = extractStylesFromContent(content);
+
+                // 使用固定的主题ID，每次覆盖
+                const themeId = 'extracted';
+                styleThemes[themeId] = newTheme;
+                styleInfoText[themeId] = generateStyleInfo(newTheme);
+
+                // 检查下拉框是否已有该选项，没有才添加
+                let option = themeSelect.querySelector(`option[value="${themeId}"]`);
+                if (!option) {
+                    option = document.createElement('option');
+                    option.value = themeId;
+                    option.textContent = newTheme.name;
+                    themeSelect.appendChild(option);
+                }
+                themeSelect.value = themeId;
+
+                // 切换到新主题
+                currentTheme = themeId;
+                styleInfo.textContent = styleInfoText[themeId];
+                render();
+
+                // 百度统计：记录提取事件
+                _hmt.push(['_trackEvent', '主题提取器', '提取', code.toUpperCase()]);
+
+                setExtractStatus('提取成功！', 'success');
+            } catch (err) {
+                setExtractStatus('提取失败: ' + err.message, 'error');
+            } finally {
+                extractBtn.disabled = false;
+            }
+        }
+
+        // 从样式字符串中提取单个属性值
+        function extractStyleValue(styleStr, prop) {
+            if (!styleStr) return null;
+            const regex = new RegExp(prop + '\\s*:\\s*([^;]+)');
+            const match = styleStr.match(regex);
+            return match ? match[1].trim() : null;
+        }
+
+        // 根据主题配置生成样式信息文本
+        function generateStyleInfo(theme) {
+            const pFontSize = extractStyleValue(theme.paragraph, 'font-size') || '?';
+            const pLineHeight = extractStyleValue(theme.paragraph, 'line-height') || '?';
+            const pMargin = extractStyleValue(theme.paragraph, 'margin') || '?';
+            const h2FontSize = extractStyleValue(theme.h2, 'font-size') || '?';
+            const h3FontSize = extractStyleValue(theme.h3, 'font-size') || '?';
+
+            return `正文 ${pFontSize} · 行高 ${pLineHeight} · 段距 ${pMargin} | H2 ${h2FontSize} · H3 ${h3FontSize}`;
+        }
+
+        // 从内容中提取样式，生成主题配置
+        function extractStylesFromContent(content) {
+            // 提取对应元素的样式，提取不到时使用纯净默认样式
+            const theme = {
+                name: '提取的主题',
+                paragraph: extractElementStyle(content, 'p') || defaultStyles.paragraph,
+                h1: extractElementStyle(content, 'h1') || defaultStyles.h1,
+                h2: extractElementStyle(content, 'h2') || defaultStyles.h2,
+                h3: extractElementStyle(content, 'h3') || defaultStyles.h3,
+                image: extractElementStyle(content, 'img') || defaultStyles.image,
+                ul: extractElementStyle(content, 'ul') || defaultStyles.ul,
+                ol: extractElementStyle(content, 'ol') || defaultStyles.ol,
+                li: extractElementStyle(content, 'li') || defaultStyles.li,
+                strong: extractElementStyle(content, 'strong, b') || defaultStyles.strong,
+                em: extractElementStyle(content, 'em, i') || defaultStyles.em,
+                code: extractElementStyle(content, 'code:not(pre code)') || defaultStyles.code,
+                pre: extractElementStyle(content, 'pre') || defaultStyles.pre,
+                preCode: extractElementStyle(content, 'pre code') || defaultStyles.preCode,
+                link: extractElementStyle(content, 'a') || defaultStyles.link,
+                blockquote: extractElementStyle(content, 'blockquote') || defaultStyles.blockquote,
+                table: extractElementStyle(content, 'table') || defaultStyles.table,
+                th: extractElementStyle(content, 'th') || defaultStyles.th,
+                td: extractElementStyle(content, 'td') || defaultStyles.td,
+                container: defaultStyles.container
+            };
+
+            return theme;
+        }
+
+        // 提取单个元素的样式（只保留核心属性）
+        function extractElementStyle(content, selector) {
+            const el = content.querySelector(selector);
+            if (!el) return null;
+
+            const style = el.getAttribute('style');
+            if (!style) return null;
+
+            // 只保留核心样式属性
+            const coreProperties = [
+                'margin', 'padding',
+                'font-size', 'font-weight',
+                'line-height', 'letter-spacing',
+                'color', 'background', 'background-color',
+                'border', 'border-left', 'border-right', 'border-top', 'border-bottom',
+                'border-radius', 'border-collapse',
+                'text-align',
+                'list-style-type',
+                'overflow', 'overflow-x',
+                'width', 'max-width', 'height', 'max-height',
+                'display'
+            ];
+
+            const filtered = [];
+            const parts = style.split(';');
+            for (const part of parts) {
+                const trimmed = part.trim();
+                if (!trimmed) continue;
+                const colonIndex = trimmed.indexOf(':');
+                if (colonIndex === -1) continue;
+                const propName = trimmed.substring(0, colonIndex).trim().toLowerCase();
+
+                // 精确匹配或匹配 margin-top/padding-left 这类
+                const isCore = coreProperties.some(cp => {
+                    if (propName === cp) return true;
+                    if ((cp === 'margin' || cp === 'padding' || cp === 'border' || cp === 'overflow')
+                        && propName.startsWith(cp + '-')) {
+                        return true;
+                    }
+                    return false;
+                });
+
+                if (isCore) {
+                    filtered.push(trimmed);
+                }
+            }
+
+            return filtered.length ? filtered.join(';') + ';' : null;
+        }
+
+        // 设置提取状态
+        function setExtractStatus(msg, type = '') {
+            extractStatus.textContent = msg;
+            extractStatus.className = 'extract-status' + (type ? ' ' + type : '');
+        }
+
+        // ==================== 原有功能 ====================
+
+        // 切换主题
+        function changeTheme() {
+            currentTheme = themeSelect.value;
+            styleInfo.textContent = styleInfoText[currentTheme] || '';
+            render();
+
+            // 百度统计：记录选择主题事件
+            _hmt.push(['_trackEvent', '主题提取器', '选择主题', currentTheme]);
+        }
+
+        // 渲染函数
+        function render() {
+            const markdown = input.value;
+            let html = marked.parse(markdown);
+            html = applyWechatStyles(html, currentTheme);
+            preview.innerHTML = html;
+        }
+
+        // 应用微信公众号样式
+        function applyWechatStyles(html, theme) {
+            const styles = styleThemes[theme];
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+
+            // 段落
+            doc.querySelectorAll('p').forEach(el => {
+                el.setAttribute('style', styles.paragraph);
+            });
+
+            // H1
+            doc.querySelectorAll('h1').forEach(el => {
+                el.setAttribute('style', styles.h1);
+            });
+
+            // H2
+            doc.querySelectorAll('h2').forEach(el => {
+                el.setAttribute('style', styles.h2);
+            });
+
+            // H3
+            doc.querySelectorAll('h3').forEach(el => {
+                el.setAttribute('style', styles.h3);
+            });
+
+            // 图片
+            doc.querySelectorAll('img').forEach(el => {
+                el.setAttribute('style', styles.image);
+            });
+
+            // 无序列表
+            doc.querySelectorAll('ul').forEach(el => {
+                el.setAttribute('style', styles.ul);
+            });
+
+            // 有序列表
+            doc.querySelectorAll('ol').forEach(el => {
+                el.setAttribute('style', styles.ol);
+            });
+
+            // 列表项
+            doc.querySelectorAll('li').forEach(el => {
+                el.setAttribute('style', styles.li);
+
+                // 移除列表项内的块级元素
+                el.querySelectorAll('section, div').forEach(block => {
+                    while (block.firstChild) {
+                        block.parentNode.insertBefore(block.firstChild, block);
+                    }
+                    block.remove();
+                });
+
+                // 把列表项内容包裹在 span 中，防止微信编辑器自动添加块级元素
+                const span = document.createElement('span');
+                while (el.firstChild) {
+                    span.appendChild(el.firstChild);
+                }
+                el.appendChild(span);
+            });
+
+            // 强调文本
+            doc.querySelectorAll('strong').forEach(el => {
+                if (styles.strong) el.setAttribute('style', styles.strong);
+            });
+
+            // 斜体
+            doc.querySelectorAll('em').forEach(el => {
+                if (styles.em) el.setAttribute('style', styles.em);
+            });
+
+            // 代码块
+            doc.querySelectorAll('pre').forEach(el => {
+                el.setAttribute('style', styles.pre);
+                const code = el.querySelector('code');
+                if (code && styles.preCode) {
+                    code.setAttribute('style', styles.preCode);
+                }
+            });
+
+            // 行内代码
+            doc.querySelectorAll('code').forEach(el => {
+                if (!el.parentElement || el.parentElement.tagName !== 'PRE') {
+                    el.setAttribute('style', styles.code);
+                }
+            });
+
+            // 链接
+            doc.querySelectorAll('a').forEach(el => {
+                el.setAttribute('style', styles.link);
+                el.setAttribute('target', '_blank');
+            });
+
+            // 引用
+            doc.querySelectorAll('blockquote').forEach(el => {
+                el.setAttribute('style', styles.blockquote);
+
+                // 给 blockquote 内的 <p> 标签添加样式，确保换行正常
+                el.querySelectorAll('p').forEach(p => {
+                    p.setAttribute('style', 'margin: 0 0 10px 0;');
+                });
+            });
+
+            // 表格
+            doc.querySelectorAll('table').forEach(el => {
+                el.setAttribute('style', styles.table);
+            });
+
+            // 表头
+            doc.querySelectorAll('th').forEach(el => {
+                el.setAttribute('style', styles.th);
+            });
+
+            // 单元格
+            doc.querySelectorAll('td').forEach(el => {
+                el.setAttribute('style', styles.td);
+            });
+
+            // 包裹在容器中
+            const wrapper = document.createElement('section');
+            wrapper.setAttribute('style', styles.container);
+            wrapper.innerHTML = doc.body.innerHTML;
+
+            // 特别处理：让第一个元素的上边距为 0
+            const firstChild = wrapper.firstElementChild;
+            if (firstChild) {
+                const currentStyle = firstChild.getAttribute('style') || '';
+                firstChild.setAttribute('style', currentStyle + 'margin-top: 0 !important;');
+            }
+
+            return wrapper.outerHTML;
+        }
+
+        // 复制到剪贴板
+        async function copyToClipboard() {
+            const content = preview.innerHTML;
+
+            try {
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = content;
+                tempDiv.style.position = 'absolute';
+                tempDiv.style.left = '-9999px';
+                document.body.appendChild(tempDiv);
+
+                const range = document.createRange();
+                range.selectNodeContents(tempDiv);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+
+                document.execCommand('copy');
+
+                selection.removeAllRanges();
+                document.body.removeChild(tempDiv);
+
+                // 百度统计：记录复制事件
+                const code = memberCodeInput.value.trim();
+                _hmt.push(['_trackEvent', '主题提取器', '复制内容', code ? code.toUpperCase() : '无码']);
+
+                showToast('复制成功！可以粘贴到微信公众号编辑器了');
+            } catch (err) {
+                showToast('复制失败，请手动复制');
+                console.error('复制失败:', err);
+            }
+        }
+
+        // 显示提示
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2000);
+        }
+
+        // 监听输入
+        input.addEventListener('input', render);
+
+        // 初始化会员码
+        (function initMemberCode() {
+            // 优先从 URL 参数读取
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlCode = urlParams.get('code');
+
+            if (urlCode) {
+                memberCodeInput.value = urlCode.toUpperCase();
+                localStorage.setItem('theme_extractor_code', urlCode.toUpperCase());
+            } else {
+                // 从 localStorage 读取
+                const savedCode = localStorage.getItem('theme_extractor_code');
+                if (savedCode) {
+                    memberCodeInput.value = savedCode;
+                }
+            }
+        })();
+
+        // 初始化
+        input.value = defaultMarkdown;
+        render();
+    </script>
+</body>
+</html>
